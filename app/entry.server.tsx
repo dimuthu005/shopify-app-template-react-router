@@ -5,8 +5,11 @@ import { createReadableStreamFromReadable } from "@react-router/node";
 import { type EntryContext } from "react-router";
 import { isbot } from "isbot";
 import { addDocumentResponseHeaders } from "./shopify.server";
+import { assertProductionEnv } from "./utils/env.server";
 
 export const streamTimeout = 5000;
+
+let productionEnvChecked = false;
 
 export default async function handleRequest(
   request: Request,
@@ -14,6 +17,11 @@ export default async function handleRequest(
   responseHeaders: Headers,
   reactRouterContext: EntryContext
 ) {
+  if (!productionEnvChecked) {
+    assertProductionEnv();
+    productionEnvChecked = true;
+  }
+
   addDocumentResponseHeaders(request, responseHeaders);
   const userAgent = request.headers.get("user-agent");
   const callbackName = isbot(userAgent ?? '')

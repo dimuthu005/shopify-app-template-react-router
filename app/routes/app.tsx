@@ -4,11 +4,13 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 
 import { authenticate } from "../shopify.server";
+import { ensureShopSettings } from "../services/shop.server";
+import "../styles/digivault.css";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
+  await ensureShopSettings(session.shop);
 
-  // eslint-disable-next-line no-undef
   return { apiKey: process.env.SHOPIFY_API_KEY || "" };
 };
 
@@ -18,17 +20,53 @@ export default function App() {
   return (
     <AppProvider apiKey={apiKey}>
       <s-app-nav>
-        <s-link href="/app">Home</s-link>
-        <s-link href="/app/additional">Additional page</s-link>
+        {/* rel="home" makes DigiVault app-name clicks open /app instead of public / */}
+        {/* @ts-expect-error Polaris web component accepts rel="home" for App Bridge */}
+        <s-link href="/app" rel="home">
+          Home
+        </s-link>
+        <s-link href="/app/products">Products</s-link>
+        <s-link href="/app/customization">Customization</s-link>
+        <s-link href="/app/emails">Emails</s-link>
+        <s-link href="/app/reports">Reports</s-link>
+        <s-link href="/app/migration">Migration</s-link>
+        <s-link href="/app/billing">Billing</s-link>
       </s-app-nav>
       <Outlet />
     </AppProvider>
   );
 }
 
-// Shopify needs React Router to catch some thrown responses, so that their headers are included in the response.
 export function ErrorBoundary() {
-  return boundary.error(useRouteError());
+  const error = useRouteError();
+
+  // Auth bounce Responses may be empty or contain App Bridge HTML in `data`.
+  // Only replace Shopify's "Handling response" fallback for real thrown Errors.
+  const data =
+    error && typeof error === "object" && "data" in error
+      ? (error as { data?: unknown }).data
+      : undefined;
+  const underlying =
+    error &&
+    typeof error === "object" &&
+    "error" in error &&
+    (error as { error?: unknown }).error instanceof Error
+      ? ((error as { error: Error }).error as Error)
+      : error instanceof Error
+        ? error
+        : null;
+
+  if (underlying && (data === undefined || data === "")) {
+    console.error("[DigiVault]", underlying);
+    return (
+      <div style={{ padding: 24, fontFamily: "sans-serif" }}>
+        <h2>Something went wrong</h2>
+        <p>Please refresh or reopen DigiVault from Shopify admin.</p>
+      </div>
+    );
+  }
+
+  return boundary.error(error);
 }
 
 export const headers: HeadersFunction = (headersArgs) => {

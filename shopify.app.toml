@@ -1,61 +1,64 @@
-# This file stores configurations for your Shopify app.
-client_id = ""
+# DigiVault — digital downloads for Shopify
+# Learn more: https://shopify.dev/docs/apps/tools/cli/configuration
+#
+# Before production deploy: set application_url + redirect_urls to your live host.
+# Partner Dashboard: approve Protected Customer Data for order/customer webhooks.
+
+client_id = "c8693da2b0ea1f3d1e4f39cc02f7f6b1"
+name = "DigiVault"
+application_url = "https://example.com"
+embedded = true
 
 [access_scopes]
-# Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
-scopes = "write_products"
+scopes = "read_products,write_products,read_orders,write_orders,write_fulfillments,read_customers,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,write_app_proxy"
+
+[auth]
+redirect_urls = [
+  "https://example.com/auth/callback",
+  "https://example.com/auth/shopify/callback",
+  "https://example.com/api/auth/callback"
+]
 
 [webhooks]
 api_version = "2026-10"
 
-  # Handled by: /app/routes/webhooks.app.uninstalled.tsx
   [[webhooks.subscriptions]]
   uri = "/webhooks/app/uninstalled"
   topics = ["app/uninstalled"]
 
-  # Handled by: /app/routes/webhooks.app.scopes_update.tsx
   [[webhooks.subscriptions]]
-  topics = [ "app/scopes_update" ]
   uri = "/webhooks/app/scopes_update"
+  topics = ["app/scopes_update"]
 
-  # Mandatory compliance topic for public apps only
-  # See: https://shopify.dev/docs/apps/build/privacy-law-compliance
+  # orders/paid + orders/cancelled need Protected Customer Data approval
+  # in Partner Dashboard. Re-add after approval:
   # [[webhooks.subscriptions]]
-  # uri = "/webhooks/customers/data_request"
-  # compliance_topics = ["customers/data_request"]
-
+  # uri = "/webhooks/orders/paid"
+  # topics = ["orders/paid"]
   # [[webhooks.subscriptions]]
-  # uri = "/webhooks/customers/redact"
-  # compliance_topics = ["customers/redact"]
+  # uri = "/webhooks/orders/cancelled"
+  # topics = ["orders/cancelled"]
 
-  # [[webhooks.subscriptions]]
-  # uri = "/webhooks/shop/redact"
-  # compliance_topics = ["shop/redact"]
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/customers/data_request"
+  compliance_topics = ["customers/data_request"]
 
-# Only receive Events when a variant's price changes and the product status is active.
-# See: https://shopify.dev/docs/apps/build/events-webhooks
-[events]
-api_version = "2026-10"
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/customers/redact"
+  compliance_topics = ["customers/redact"]
 
-  [[events.subscription]]
-  handle = "product-price-change"
-  topic = "Product"
-  actions = ["update"]
-  triggers = ["product.variants.price", "product.variants.compareAtPrice"]
-  uri = "/webhooks/products/update"
-  query = """
-  query product_variant_price_change($productId: ID!, $variantsId: ID!) {
-    product(id: $productId) {
-      id
-      title
-      status
-    }
-    productVariant(id: $variantsId) {
-      id
-      title
-      price
-      compareAtPrice
-    }
-  }
-  """
-  query_filter = "product.status:'ACTIVE'"
+  [[webhooks.subscriptions]]
+  uri = "/webhooks/shop/redact"
+  compliance_topics = ["shop/redact"]
+
+[app_proxy]
+url = "/proxy"
+subpath = "digivault"
+prefix = "apps"
+
+[build]
+automatically_update_urls_on_dev = true
+include_config_on_deploy = true
+
+[pos]
+embedded = false

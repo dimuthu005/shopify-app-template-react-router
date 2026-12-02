@@ -1,250 +1,229 @@
-import { useEffect } from "react";
 import type {
   ActionFunctionArgs,
   HeadersFunction,
   LoaderFunctionArgs,
 } from "react-router";
-import { useFetcher } from "react-router";
-import { useAppBridge } from "@shopify/app-bridge-react";
+import { Form, useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import {
+  getShopSettings,
+  markOnboarding,
+  parseOnboarding,
+} from "../services/shop.server";
+import { getReports } from "../services/analytics.server";
+import { DvNavButton } from "../components/DvLink";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
+  const settings = await getShopSettings(session.shop);
+  const onboarding = parseOnboarding(settings.onboardingJson);
+  const reports = await getReports(session.shop, 30);
 
-  return null;
+  const tasks = [
+    {
+      key: "planSelected",
+      label: "Choose a plan",
+      done: onboarding.planSelected,
+      href: "/app/billing",
+    },
+    {
+      key: "thankYouBlock",
+      label: "Thank you / order status block",
+      done: onboarding.thankYouBlock,
+      href: "/app/customization",
+    },
+    {
+      key: "accountButton",
+      label: "Customer account access button",
+      done: onboarding.accountButton,
+      href: "/app/customization",
+    },
+    {
+      key: "emailBranding",
+      label: "Brand delivery email",
+      done: onboarding.emailBranding,
+      href: "/app/emails",
+      optional: true,
+    },
+    {
+      key: "portalCustomized",
+      label: "Customize download portal",
+      done: onboarding.portalCustomized,
+      href: "/app/customization",
+      optional: true,
+    },
+    {
+      key: "testOrder",
+      label: "Place a test order",
+      done: onboarding.testOrder,
+      href: "/app/products",
+      optional: true,
+    },
+    {
+      key: "goLive",
+      label: "Go live",
+      done: onboarding.goLive,
+      href: "/app/products",
+    },
+  ] as const;
+
+  const completed = tasks.filter((t) => t.done).length;
+
+  return { settings, tasks, completed, total: tasks.length, reports };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { admin } = await authenticate.admin(request);
-  const color = ["Red", "Orange", "Yellow", "Green"][
-    Math.floor(Math.random() * 4)
-  ];
-  const response = await admin.graphql(
-    `#graphql
-      mutation populateProduct($product: ProductCreateInput!) {
-        productCreate(product: $product) {
-          product {
-            id
-            title
-            handle
-            status
-            variants(first: 10) {
-              edges {
-                node {
-                  id
-                  price
-                  barcode
-                  createdAt
-                }
-              }
-            }
-          }
-        }
-      }`,
-    {
-      variables: {
-        product: {
-          title: `${color} Snowboard`,
-        },
-      },
-    },
-  );
-  const responseJson = await response.json();
-
-  const product = responseJson.data!.productCreate!.product!;
-  const variantId = product.variants.edges[0]!.node!.id!;
-
-  const variantResponse = await admin.graphql(
-    `#graphql
-    mutation shopifyReactRouterTemplateUpdateVariant($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
-      productVariantsBulkUpdate(productId: $productId, variants: $variants) {
-        productVariants {
-          id
-          price
-          barcode
-          createdAt
-        }
-      }
-    }`,
-    {
-      variables: {
-        productId: product.id,
-        variants: [{ id: variantId, price: "100.00" }],
-      },
-    },
-  );
-
-  const variantResponseJson = await variantResponse.json();
-
-  return {
-    product: responseJson!.data!.productCreate!.product,
-    variant:
-      variantResponseJson!.data!.productVariantsBulkUpdate!.productVariants,
-  };
+  const { session } = await authenticate.admin(request);
+  const form = await request.formData();
+  const key = String(form.get("key") || "");
+  if (key) {
+    await markOnboarding(session.shop, key as "planSelected", true);
+  }
+  return { ok: true };
 };
 
-export default function Index() {
-  const fetcher = useFetcher<typeof action>();
-
-  const shopify = useAppBridge();
-  const isLoading =
-    ["loading", "submitting"].includes(fetcher.state) &&
-    fetcher.formMethod === "POST";
-
-  useEffect(() => {
-    if (fetcher.data?.product?.id) {
-      shopify.toast.show("Product created");
-    }
-  }, [fetcher.data?.product?.id, shopify]);
-
-  const generateProduct = () => fetcher.submit({}, { method: "POST" });
+export default function Home() {
+  const { tasks, completed, total, reports, settings } =
+    useLoaderData<typeof loader>();
+  const progress = Math.round((completed / Math.max(total, 1)) * 100);
 
   return (
-    <s-page heading="Shopify app template">
-      <s-button slot="primary-action" onClick={generateProduct}>
-        Generate a product
-      </s-button>
+    <s-page heading="Home">
+      <div className="dv-shell dv-stack-lg">
+        <section className="dv-hero">
+          <p className="dv-brand">DigiVault</p>
+          <p className="dv-hero-copy">
+            Add files, pick a plan, done — no code, no theme edits. Anything
+            digital. Delivered, protected.
+          </p>
+          <div className="dv-hero-meta">
+            <span className="dv-chip">
+              <span className="dv-chip-dot" />
+              Plan: {settings.plan}
+            </span>
+            <span className="dv-chip">
+              Setup {completed}/{total}
+            </span>
+          </div>
+          <div className="dv-progress">
+            <div className="dv-progress-label">
+              <span>Live in a few clicks</span>
+              <span>{progress}%</span>
+            </div>
+            <div className="dv-progress-track">
+              <div
+                className="dv-progress-fill"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+          </div>
+          <div className="dv-cta-row">
+            <DvNavButton className="dv-btn dv-btn-primary" to="/app/products">
+              Add digital files
+            </DvNavButton>
+            <DvNavButton className="dv-btn dv-btn-ghost" to="/app/billing">
+              Review plan
+            </DvNavButton>
+          </div>
+        </section>
 
-      <s-section heading="Congrats on creating a new Shopify app 🎉">
-        <s-paragraph>
-          This embedded app template uses{" "}
-          <s-link
-            href="https://shopify.dev/docs/apps/tools/app-bridge"
-            target="_blank"
-          >
-            App Bridge
-          </s-link>{" "}
-          interface examples like an{" "}
-          <s-link href="/app/additional">additional page in the app nav</s-link>
-          , as well as an{" "}
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql"
-            target="_blank"
-          >
-            Admin GraphQL
-          </s-link>{" "}
-          mutation demo, to provide a starting point for app development.
-        </s-paragraph>
-      </s-section>
-      <s-section heading="Get started with products">
-        <s-paragraph>
-          Generate a product with GraphQL and get the JSON output for that
-          product. Learn more about the{" "}
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql/latest/mutations/productCreate"
-            target="_blank"
-          >
-            productCreate
-          </s-link>{" "}
-          mutation in our API references.
-        </s-paragraph>
-        <s-stack direction="inline" gap="base">
-          <s-button
-            onClick={generateProduct}
-            {...(isLoading ? { loading: true } : {})}
-          >
-            Generate a product
-          </s-button>
-          {fetcher.data?.product && (
-            <s-button
-              onClick={() => {
-                shopify.intents.invoke?.("edit:shopify/Product", {
-                  value: fetcher.data?.product?.id,
-                });
-              }}
-              target="_blank"
-              variant="tertiary"
-            >
-              Edit product
-            </s-button>
-          )}
-        </s-stack>
-        {fetcher.data?.product && (
-          <s-section heading="productCreate mutation">
-            <s-stack direction="block" gap="base">
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre style={{ margin: 0 }}>
-                  <code>{JSON.stringify(fetcher.data.product, null, 2)}</code>
-                </pre>
-              </s-box>
+        <div className="dv-home-grid">
+          <section className="dv-panel">
+            <h2 className="dv-panel-title">Setup checklist</h2>
+            <p className="dv-panel-sub">
+              Finish these once — DigiVault keeps delivery running after that.
+            </p>
+            <div className="dv-task-list">
+              {tasks.map((task) => (
+                <div className="dv-task" key={task.key}>
+                  <div className="dv-task-main">
+                    <span
+                      className={`dv-status ${
+                        task.done ? "dv-status-done" : "dv-status-todo"
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {task.done ? "✓" : "·"}
+                    </span>
+                    <div>
+                      <p className="dv-task-label">{task.label}</p>
+                      <p className="dv-task-meta">
+                        {task.done ? "Done" : "Todo"}
+                        {"optional" in task && task.optional
+                          ? " · optional"
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="dv-task-actions">
+                    <DvNavButton className="dv-linkish" to={task.href}>
+                      Open
+                    </DvNavButton>
+                    {!task.done && (
+                      <Form method="post">
+                        <input type="hidden" name="key" value={task.key} />
+                        <button className="dv-linkish" type="submit">
+                          Mark done
+                        </button>
+                      </Form>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
 
-              <s-heading>productVariantsBulkUpdate mutation</s-heading>
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre style={{ margin: 0 }}>
-                  <code>{JSON.stringify(fetcher.data.variant, null, 2)}</code>
-                </pre>
-              </s-box>
-            </s-stack>
-          </s-section>
-        )}
-      </s-section>
+          <aside className="dv-panel">
+            <h2 className="dv-panel-title">What happens next</h2>
+            <ol className="dv-aside-list">
+              <li>
+                <span className="dv-step">1</span>
+                <span>Add files to any product</span>
+              </li>
+              <li>
+                <span className="dv-step">2</span>
+                <span>Choose a DigiVault plan</span>
+              </li>
+              <li>
+                <span className="dv-step">3</span>
+                <span>Place a test order</span>
+              </li>
+              <li>
+                <span className="dv-step">4</span>
+                <span>Go live on thank you & order status</span>
+              </li>
+            </ol>
+          </aside>
+        </div>
 
-      <s-section slot="aside" heading="App template specs">
-        <s-paragraph>
-          <s-text>Framework: </s-text>
-          <s-link href="https://reactrouter.com/" target="_blank">
-            React Router
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>Interface: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/api/app-home/using-polaris-components"
-            target="_blank"
-          >
-            Polaris web components
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>API: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql"
-            target="_blank"
-          >
-            GraphQL
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>Database: </s-text>
-          <s-link href="https://www.prisma.io/" target="_blank">
-            Prisma
-          </s-link>
-        </s-paragraph>
-      </s-section>
-
-      <s-section slot="aside" heading="Next steps">
-        <s-unordered-list>
-          <s-list-item>
-            Build an{" "}
-            <s-link
-              href="https://shopify.dev/docs/apps/getting-started/build-app-example"
-              target="_blank"
-            >
-              example app
-            </s-link>
-          </s-list-item>
-          <s-list-item>
-            Explore Shopify&apos;s API with{" "}
-            <s-link
-              href="https://shopify.dev/docs/apps/tools/graphiql-admin-api"
-              target="_blank"
-            >
-              GraphiQL
-            </s-link>
-          </s-list-item>
-        </s-unordered-list>
-      </s-section>
+        <section className="dv-panel">
+          <div className="dv-section-head">
+            <h2>Last 30 days</h2>
+            <DvNavButton className="dv-linkish" to="/app/reports">
+              Open full reports
+            </DvNavButton>
+          </div>
+          <div className="dv-metrics">
+            <div className="dv-metric">
+              <p className="dv-metric-value">{reports.orders}</p>
+              <p className="dv-metric-label">Orders</p>
+            </div>
+            <div className="dv-metric">
+              <p className="dv-metric-value">{reports.downloads}</p>
+              <p className="dv-metric-label">Downloads</p>
+            </div>
+            <div className="dv-metric">
+              <p className="dv-metric-value">{reports.streams}</p>
+              <p className="dv-metric-label">Streams</p>
+            </div>
+            <div className="dv-metric">
+              <p className="dv-metric-value">{reports.totalDigitalSales}</p>
+              <p className="dv-metric-label">Entitlements</p>
+            </div>
+          </div>
+        </section>
+      </div>
     </s-page>
   );
 }

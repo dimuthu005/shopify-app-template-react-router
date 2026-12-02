@@ -1,34 +1,212 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
 
-// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
-// enough when changing adapters.
-// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
 datasource db {
-  provider = "sqlite"
-  url      = "file:dev.sqlite"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 model Session {
-  id            String    @id
-  shop          String
-  state         String
-  isOnline      Boolean   @default(false)
-  scope         String?
-  expires       DateTime?
-  accessToken   String
-  userId        BigInt?
-  firstName     String?
-  lastName      String?
-  email         String?
-  accountOwner  Boolean   @default(false)
-  locale        String?
-  collaborator  Boolean?  @default(false)
-  emailVerified Boolean?  @default(false)
+  id                  String    @id
+  shop                String
+  state               String
+  isOnline            Boolean   @default(false)
+  scope               String?
+  expires             DateTime?
+  accessToken         String
+  userId              BigInt?
+  firstName           String?
+  lastName            String?
+  email               String?
+  accountOwner        Boolean   @default(false)
+  locale              String?
+  collaborator        Boolean?  @default(false)
+  emailVerified       Boolean?  @default(false)
   refreshToken        String?
   refreshTokenExpires DateTime?
+}
+
+model ShopSettings {
+  id                       String   @id @default(cuid())
+  shop                     String   @unique
+  plan                     String   @default("free")
+  autoFulfillDigital       Boolean  @default(true)
+  fulfillPhysicalWhenMixed Boolean  @default(false)
+  allowBuyerUploads        Boolean  @default(false)
+  sendEmailAfterPayment    Boolean  @default(true)
+  senderName               String   @default("DigiVault Store")
+  senderEmail              String?
+  replyToEmail             String?
+  receiverEmail            String?
+  portalButtonLabel        String   @default("Access Content")
+  showDigitalOnThankYou    Boolean  @default(true)
+  showDigitalOnOrderStatus Boolean  @default(true)
+  showEmailDeliveryStatus  Boolean  @default(true)
+  onboardingJson           String   @default("{}")
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  productFiles      ProductFile[]
+  licensePools      LicensePool[]
+  entitlements      Entitlement[]
+  deliveryEvents    DeliveryEvent[]
+  migrationJobs     MigrationJob[]
+  billing           BillingSubscription?
+}
+
+model ProductFile {
+  id            String   @id @default(cuid())
+  shop          String
+  productId     String
+  variantId     String?
+  productTitle  String?
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  r2Key         String
+  sortOrder     Int      @default(0)
+  stampPdf      Boolean  @default(false)
+  stampTilt     Int      @default(10)
+  pdfPassword   String?
+  hideDownload  Boolean  @default(false)
+  streamOnly    Boolean  @default(false)
+  allowOnlineRead Boolean @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  shopSettings ShopSettings @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  entitlementFiles EntitlementFile[]
+
+  @@index([shop, productId])
+}
+
+model LicensePool {
+  id        String   @id @default(cuid())
+  shop      String
+  productId String
+  name      String   @default("Default")
+  createdAt DateTime @default(now())
+
+  shopSettings ShopSettings @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  keys         LicenseKey[]
+
+  @@index([shop, productId])
+}
+
+model LicenseKey {
+  id            String   @id @default(cuid())
+  poolId        String
+  keyValue      String
+  status        String   @default("available") // available | assigned | revoked
+  assignedOrderId String?
+  assignedAt    DateTime?
+  createdAt     DateTime @default(now())
+
+  pool LicensePool @relation(fields: [poolId], references: [id], onDelete: Cascade)
+
+  @@index([poolId, status])
+}
+
+model Entitlement {
+  id              String   @id @default(cuid())
+  shop            String
+  orderId         String
+  orderName       String?
+  orderNumber     String?
+  lineItemId      String?
+  productId       String?
+  variantId       String?
+  customerEmail   String?
+  customerId      String?
+  accessToken     String   @unique
+  licenseKeyValue String?
+  status          String   @default("active") // active | revoked
+  emailSentAt     DateTime?
+  fulfilledAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  shopSettings ShopSettings @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  files        EntitlementFile[]
+  events       DeliveryEvent[]
+  buyerUploads BuyerUpload[]
+
+  @@index([shop, orderId])
+  @@index([accessToken])
+}
+
+model EntitlementFile {
+  id            String   @id @default(cuid())
+  entitlementId String
+  productFileId String
+  downloadCount Int      @default(0)
+  viewCount     Int      @default(0)
+  streamCount   Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  entitlement Entitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+  productFile ProductFile @relation(fields: [productFileId], references: [id], onDelete: Cascade)
+
+  @@unique([entitlementId, productFileId])
+}
+
+model DeliveryEvent {
+  id            String   @id @default(cuid())
+  shop          String
+  entitlementId String?
+  orderId       String?
+  type          String
+  metaJson      String   @default("{}")
+  createdAt     DateTime @default(now())
+
+  shopSettings ShopSettings  @relation(fields: [shop], references: [shop], onDelete: Cascade)
+  entitlement  Entitlement?  @relation(fields: [entitlementId], references: [id], onDelete: SetNull)
+
+  @@index([shop, type, createdAt])
+}
+
+model MigrationJob {
+  id          String   @id @default(cuid())
+  shop        String
+  status      String   @default("pending") // pending | running | completed | failed
+  source      String   @default("csv")
+  importType  String
+  totalRows   Int      @default(0)
+  successRows Int      @default(0)
+  errorRows   Int      @default(0)
+  errorLog    String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  shopSettings ShopSettings @relation(fields: [shop], references: [shop], onDelete: Cascade)
+}
+
+model BillingSubscription {
+  id               String   @id @default(cuid())
+  shop             String   @unique
+  planCode         String   @default("free")
+  shopifyChargeId  String?
+  status           String   @default("active")
+  trialEndsAt      DateTime?
+  currentPeriodEnd DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  shopSettings ShopSettings @relation(fields: [shop], references: [shop], onDelete: Cascade)
+}
+
+model BuyerUpload {
+  id            String   @id @default(cuid())
+  shop          String
+  entitlementId String
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  r2Key         String
+  createdAt     DateTime @default(now())
+
+  entitlement Entitlement @relation(fields: [entitlementId], references: [id], onDelete: Cascade)
+
+  @@index([shop, entitlementId])
 }

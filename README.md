@@ -1,3 +1,13 @@
+# DigiVault
+
+**Anything digital. Delivered, protected.**
+
+This repository is the DigiVault Shopify digital downloads app, built on the official Shopify React Router app template.
+
+See **[DIGIVAULT.md](./DIGIVAULT.md)** for DigiVault-specific setup, features, and App Store notes.
+
+---
+
 # Shopify App Template - React Router
 
 This is a template for building a [Shopify app](https://shopify.dev/docs/apps/getting-started) using [React Router](https://reactrouter.com/). It was forked from the [Shopify Remix app template](https://github.com/Shopify/shopify-app-template-remix) and converted to React Router.

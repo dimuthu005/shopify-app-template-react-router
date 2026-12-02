@@ -1,5 +1,5 @@
 {
-  "name": "app",
+  "name": "digivault",
   "private": true,
   "scripts": {
     "build": "react-router build",
@@ -24,6 +24,8 @@
     "node": ">=22.12"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1183.0",
+    "@aws-sdk/s3-request-presigner": "^3.1183.0",
     "@prisma/client": "^6.19.0",
     "@react-router/dev": "7.18.2",
     "@react-router/fs-routes": "7.18.2",
@@ -33,10 +35,13 @@
     "@shopify/shopify-app-react-router": "^3.0.1",
     "@shopify/shopify-app-session-storage-prisma": "^11.0.0",
     "isbot": "^5.1.31",
+    "nanoid": "^6.0.2",
+    "pdf-lib": "^1.17.1",
     "prisma": "^6.19.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router": "7.18.2",
+    "resend": "^6.41.0",
     "vite-tsconfig-paths": "^6.0.4"
   },
   "devDependencies": {
@@ -78,5 +83,11 @@
     "overrides": {
       "qs": "^6.16.0"
     }
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "prisma@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "esbuild@0.28.2": true
   }
 }
