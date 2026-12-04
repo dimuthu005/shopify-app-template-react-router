@@ -6,7 +6,7 @@
 
 client_id = "c8693da2b0ea1f3d1e4f39cc02f7f6b1"
 name = "DigiVault"
-application_url = "https://example.com"
+application_url = "https://digivaultapp.up.railway.app"
 embedded = true
 
 [access_scopes]
@@ -14,9 +14,9 @@ scopes = "read_products,write_products,read_orders,write_orders,write_fulfillmen
 
 [auth]
 redirect_urls = [
-  "https://example.com/auth/callback",
-  "https://example.com/auth/shopify/callback",
-  "https://example.com/api/auth/callback"
+  "https://digivaultapp.up.railway.app/auth/callback",
+  "https://digivaultapp.up.railway.app/auth/shopify/callback",
+  "https://digivaultapp.up.railway.app/api/auth/callback"
 ]
 
 [webhooks]
