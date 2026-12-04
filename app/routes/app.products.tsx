@@ -5,7 +5,10 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import prisma from "../db.server";
 import { productIdToParam } from "../utils/shopify-id";
 import { DvNavButton } from "../components/DvLink";
-import { describeProductScopeGap } from "../utils/scopes";
+import {
+  formatShopifyLoaderError,
+  rethrowAuthResponse,
+} from "../utils/shopify-errors";
 
 type ProductsLoaderResult = {
   products: Array<{
@@ -16,6 +19,7 @@ type ProductsLoaderResult = {
   }>;
   error: string | null;
   scopeHint: string | null;
+  grantedScope: string | null;
 };
 
 export const loader = async ({
@@ -42,19 +46,18 @@ export const loader = async ({
         .map((e: { message?: string }) => e.message)
         .filter(Boolean)
         .join("; ");
-      const accessDenied = json.errors.some(
-        (e: { extensions?: { code?: string }; message?: string }) =>
-          e.extensions?.code === "ACCESS_DENIED" ||
-          /access denied/i.test(e.message || ""),
+      const formatted = formatShopifyLoaderError(
+        new Error(
+          message ||
+            "Shopify rejected the products query. Reinstall DigiVault and approve product scopes.",
+        ),
+        session.scope,
       );
       return {
         products: [],
-        error:
-          message ||
-          "Shopify rejected the products query. Reinstall DigiVault and approve product scopes.",
-        scopeHint: accessDenied
-          ? describeProductScopeGap(session.scope)
-          : null,
+        error: formatted.message,
+        scopeHint: formatted.scopeHint,
+        grantedScope: session.scope ?? null,
       };
     }
 
@@ -81,23 +84,26 @@ export const loader = async ({
       })),
       error: null,
       scopeHint: null,
+      grantedScope: session.scope ?? null,
     };
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Unknown products page error";
+    // Let Shopify bounce/reauth Responses through; swallowing them shows
+    // "Unknown products page error" and blocks token recovery after reinstall.
+    rethrowAuthResponse(err);
     console.error("[DigiVault] products loader", err);
+    const formatted = formatShopifyLoaderError(err, session.scope);
     return {
       products: [],
-      error: message,
-      scopeHint: /access denied|scope/i.test(message)
-        ? describeProductScopeGap(session.scope)
-        : null,
+      error: formatted.message,
+      scopeHint: formatted.scopeHint,
+      grantedScope: session.scope ?? null,
     };
   }
 };
 
 export default function ProductsPage() {
-  const { products, error, scopeHint } = useLoaderData<typeof loader>();
+  const { products, error, scopeHint, grantedScope } =
+    useLoaderData<typeof loader>();
 
   return (
     <s-page heading="Products">
@@ -118,6 +124,11 @@ export default function ProductsPage() {
               {scopeHint ||
                 "If this mentions access or scope, uninstall DigiVault from the store and reinstall so product permissions are granted. Also confirm Railway has the same SHOPIFY_API_KEY / SHOPIFY_API_SECRET as this DigiVault app, and SCOPES includes read_products/write_products."}
             </p>
+            {grantedScope ? (
+              <p className="dv-page-intro">
+                Current install scopes: <code>{grantedScope}</code>
+              </p>
+            ) : null}
           </section>
         ) : null}
 
