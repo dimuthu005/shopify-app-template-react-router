@@ -62,6 +62,9 @@ export function ErrorBoundary() {
       <div style={{ padding: 24, fontFamily: "sans-serif" }}>
         <h2>Something went wrong</h2>
         <p>Please refresh or reopen DigiVault from Shopify admin.</p>
+        <p style={{ marginTop: 12, color: "#64748b", fontSize: 14 }}>
+          {underlying.message}
+        </p>
       </div>
     );
   }

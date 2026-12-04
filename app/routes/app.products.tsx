@@ -17,13 +17,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
             id
             title
             status
-            featuredMedia {
-              preview {
-                image {
-                  url
-                }
-              }
-            }
             variants(first: 1) {
               nodes {
                 id
@@ -35,6 +28,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       }`,
   );
   const json = await response.json();
+  if (json.errors?.length) {
+    const message = json.errors
+      .map((e: { message?: string }) => e.message)
+      .filter(Boolean)
+      .join("; ");
+    throw new Error(
+      message ||
+        "Shopify rejected the products query. Reinstall DigiVault so product scopes are granted.",
+    );
+  }
   const products = json.data?.products?.nodes || [];
 
   const fileCounts = await prisma.productFile.groupBy({
@@ -48,12 +51,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   return {
     products: products.map(
-      (p: {
-        id: string;
-        title: string;
-        status: string;
-        featuredMedia?: { preview?: { image?: { url?: string } } };
-      }) => ({
+      (p: { id: string; title: string; status: string }) => ({
         ...p,
         fileCount: countMap[p.id] || 0,
       }),
