@@ -9,58 +9,79 @@ import { DvNavButton } from "../components/DvLink";
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
 
-  const response = await admin.graphql(
-    `#graphql
-      query DigiVaultProducts {
-        products(first: 50, sortKey: UPDATED_AT, reverse: true) {
-          nodes {
-            id
-            title
-            status
-            variants(first: 1) {
-              nodes {
-                id
-                price
-              }
+  try {
+    const response = await admin.graphql(
+      `#graphql
+        query DigiVaultProducts {
+          products(first: 50, sortKey: UPDATED_AT, reverse: true) {
+            nodes {
+              id
+              title
+              status
             }
           }
-        }
-      }`,
-  );
-  const json = await response.json();
-  if (json.errors?.length) {
-    const message = json.errors
-      .map((e: { message?: string }) => e.message)
-      .filter(Boolean)
-      .join("; ");
-    throw new Error(
-      message ||
-        "Shopify rejected the products query. Reinstall DigiVault so product scopes are granted.",
+        }`,
     );
-  }
-  const products = json.data?.products?.nodes || [];
+    const json = await response.json();
+    if (json.errors?.length) {
+      const message = json.errors
+        .map((e: { message?: string }) => e.message)
+        .filter(Boolean)
+        .join("; ");
+      return {
+        products: [] as Array<{
+          id: string;
+          title: string;
+          status: string;
+          fileCount: number;
+        }>,
+        error:
+          message ||
+          "Shopify rejected the products query. Reinstall DigiVault and approve product scopes.",
+      };
+    }
 
-  const fileCounts = await prisma.productFile.groupBy({
-    by: ["productId"],
-    where: { shop: session.shop },
-    _count: { _all: true },
-  });
-  const countMap = Object.fromEntries(
-    fileCounts.map((f) => [f.productId, f._count._all]),
-  );
+    const products =
+      (json.data?.products?.nodes as Array<{
+        id: string;
+        title: string;
+        status: string;
+      }>) || [];
 
-  return {
-    products: products.map(
-      (p: { id: string; title: string; status: string }) => ({
+    const files = await prisma.productFile.findMany({
+      where: { shop: session.shop },
+      select: { productId: true },
+    });
+    const countMap: Record<string, number> = {};
+    for (const file of files) {
+      countMap[file.productId] = (countMap[file.productId] || 0) + 1;
+    }
+
+    return {
+      products: products.map((p) => ({
         ...p,
         fileCount: countMap[p.id] || 0,
-      }),
-    ),
-  };
+      })),
+      error: null as string | null,
+    };
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Unknown products page error";
+    console.error("[DigiVault] products loader", err);
+    return {
+      products: [] as Array<{
+        id: string;
+        title: string;
+        status: string;
+        fileCount: number;
+      }>,
+      error: message,
+    };
+  }
 };
 
 export default function ProductsPage() {
-  const { products } = useLoaderData<typeof loader>();
+  const { products, error } = useLoaderData<typeof loader>();
 
   return (
     <s-page heading="Products">
@@ -73,13 +94,27 @@ export default function ProductsPage() {
           </p>
         </section>
 
+        {error ? (
+          <section className="dv-panel">
+            <h2 className="dv-panel-title">Could not load products</h2>
+            <p className="dv-panel-sub">{error}</p>
+            <p className="dv-page-intro">
+              If this mentions access or scope, uninstall DigiVault from the
+              store and reinstall so product permissions are granted. Also
+              confirm Railway has the same{" "}
+              <code>SHOPIFY_API_KEY</code> / <code>SHOPIFY_API_SECRET</code> as
+              this DigiVault app.
+            </p>
+          </section>
+        ) : null}
+
         <section className="dv-panel">
           <h2 className="dv-panel-title">Attach files to products</h2>
           <p className="dv-panel-sub">
             Select a product to open digital settings.
           </p>
           <div className="dv-stack">
-            {products.length === 0 && (
+            {!error && products.length === 0 && (
               <div className="dv-empty">
                 No products found. Create a product in Shopify Admin first.
               </div>
