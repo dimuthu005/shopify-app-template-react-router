@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "shopify": {
+      "commit": "11ec2fffa6381d9b9e0c0a33ef0d4f6a311e665d",
+      "computedHash": "707c15372fd58a8fda8a8ad40e430832043acbd927db29529031155d5610c163",
+      "skillPath": "skills/shopify/SKILL.md",
+      "source": "Shopify/Shopify-AI-Toolkit",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
