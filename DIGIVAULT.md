@@ -37,7 +37,8 @@ npm run dev
 
 1. Set `application_url` + `redirect_urls` in `shopify.app.toml` to your live host
 2. Partner Dashboard: **Public distribution**, **Protected Customer Data** access
-3. Production env: `DATABASE_URL`, `SHOPIFY_*`, full `R2_*`, `RESEND_API_KEY`
+3. Production env: `DATABASE_URL`, `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET`, `SHOPIFY_APP_URL`, full `SCOPES` (same list as `.env.example` / `shopify.app.toml`, including `read_products`/`write_products`), full `R2_*`, `RESEND_API_KEY`. After changing scopes, uninstall/reinstall DigiVault on the store (or approve the update-access prompt) so the offline token is reissued.
 4. `npx prisma migrate deploy`
-5. `shopify app deploy` (extensions + webhooks + app proxy)
-6. Listing URLs: `/privacy`, `/support`
+5. `shopify app deploy` (extensions + webhooks + app proxy). If release is blocked on “Network access must be requested and approved” for DigiVault UI extensions, approve network access in the Partner / Dev Dashboard, then release the version.
+6. On each store that shows “Access denied for products field”: Settings → Apps → uninstall DigiVault → reinstall and accept product permissions, then reopen DigiVault → Products.
+7. Listing URLs: `/privacy`, `/support`

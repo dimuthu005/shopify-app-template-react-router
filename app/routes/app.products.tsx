@@ -5,8 +5,22 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import prisma from "../db.server";
 import { productIdToParam } from "../utils/shopify-id";
 import { DvNavButton } from "../components/DvLink";
+import { describeProductScopeGap } from "../utils/scopes";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+type ProductsLoaderResult = {
+  products: Array<{
+    id: string;
+    title: string;
+    status: string;
+    fileCount: number;
+  }>;
+  error: string | null;
+  scopeHint: string | null;
+};
+
+export const loader = async ({
+  request,
+}: LoaderFunctionArgs): Promise<ProductsLoaderResult> => {
   const { admin, session } = await authenticate.admin(request);
 
   try {
@@ -28,16 +42,19 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         .map((e: { message?: string }) => e.message)
         .filter(Boolean)
         .join("; ");
+      const accessDenied = json.errors.some(
+        (e: { extensions?: { code?: string }; message?: string }) =>
+          e.extensions?.code === "ACCESS_DENIED" ||
+          /access denied/i.test(e.message || ""),
+      );
       return {
-        products: [] as Array<{
-          id: string;
-          title: string;
-          status: string;
-          fileCount: number;
-        }>,
+        products: [],
         error:
           message ||
           "Shopify rejected the products query. Reinstall DigiVault and approve product scopes.",
+        scopeHint: accessDenied
+          ? describeProductScopeGap(session.scope)
+          : null,
       };
     }
 
@@ -62,26 +79,25 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         ...p,
         fileCount: countMap[p.id] || 0,
       })),
-      error: null as string | null,
+      error: null,
+      scopeHint: null,
     };
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Unknown products page error";
     console.error("[DigiVault] products loader", err);
     return {
-      products: [] as Array<{
-        id: string;
-        title: string;
-        status: string;
-        fileCount: number;
-      }>,
+      products: [],
       error: message,
+      scopeHint: /access denied|scope/i.test(message)
+        ? describeProductScopeGap(session.scope)
+        : null,
     };
   }
 };
 
 export default function ProductsPage() {
-  const { products, error } = useLoaderData<typeof loader>();
+  const { products, error, scopeHint } = useLoaderData<typeof loader>();
 
   return (
     <s-page heading="Products">
@@ -99,11 +115,8 @@ export default function ProductsPage() {
             <h2 className="dv-panel-title">Could not load products</h2>
             <p className="dv-panel-sub">{error}</p>
             <p className="dv-page-intro">
-              If this mentions access or scope, uninstall DigiVault from the
-              store and reinstall so product permissions are granted. Also
-              confirm Railway has the same{" "}
-              <code>SHOPIFY_API_KEY</code> / <code>SHOPIFY_API_SECRET</code> as
-              this DigiVault app.
+              {scopeHint ||
+                "If this mentions access or scope, uninstall DigiVault from the store and reinstall so product permissions are granted. Also confirm Railway has the same SHOPIFY_API_KEY / SHOPIFY_API_SECRET as this DigiVault app, and SCOPES includes read_products/write_products."}
             </p>
           </section>
         ) : null}
