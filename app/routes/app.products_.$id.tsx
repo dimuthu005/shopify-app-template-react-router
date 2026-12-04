@@ -51,8 +51,10 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   });
   const pools = await listPools(session.shop, productId);
   const settings = await getShopSettings(session.shop);
+  const canLicenses = planAllows(settings.plan, "licenses");
+  const canStamp = planAllows(settings.plan, "pdf_stamp");
 
-  return { product, files, pools, settings, productId };
+  return { product, files, pools, settings, productId, canLicenses, canStamp };
 };
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
@@ -180,14 +182,13 @@ function formatBytes(size: number) {
 }
 
 export default function ProductDigitalSettings() {
-  const { product, files, pools, settings } = useLoaderData<typeof loader>();
+  const { product, files, pools, settings, canLicenses, canStamp } =
+    useLoaderData<typeof loader>();
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
   const availableKeys =
     pools[0]?.keys.filter((k: { status: string }) => k.status === "available")
       .length || 0;
-  const canLicenses = planAllows(settings.plan, "licenses");
-  const canStamp = planAllows(settings.plan, "pdf_stamp");
 
   return (
     <s-page heading="Digital settings">
